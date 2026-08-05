@@ -1,0 +1,224 @@
+// BookVerse Global — Database Schema
+// Run: npx prisma migrate dev --name init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  READER
+  ADMIN
+  SUPERADMIN
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  EXPIRED
+  CANCELLED
+}
+
+enum PaymentGateway {
+  STRIPE
+  PAYPAL
+  FLUTTERWAVE
+  PAYSTACK
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  REFUNDED
+}
+
+enum BookStatus {
+  DRAFT
+  SCHEDULED
+  PUBLISHED
+  ARCHIVED
+}
+
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  passwordHash  String?
+  googleId      String?   @unique
+  appleId       String?   @unique
+  name          String
+  avatarUrl     String?
+  role          Role      @default(READER)
+  country       String?
+  emailVerified Boolean   @default(false)
+  verifyToken   String?
+  resetToken    String?
+  resetTokenExp DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  subscriptions Subscription[]
+  payments      Payment[]
+  bookmarks     Bookmark[]
+  favorites     Favorite[]
+  readingProgress ReadingProgress[]
+  notes         Note[]
+  highlights    Highlight[]
+  history       ReadingHistory[]
+
+  @@index([email])
+}
+
+model Subscription {
+  id        String             @id @default(uuid())
+  user      User               @relation(fields: [userId], references: [id])
+  userId    String
+  status    SubscriptionStatus @default(ACTIVE)
+  startDate DateTime           @default(now())
+  endDate   DateTime
+  autoRenew Boolean            @default(false)
+  payment   Payment?           @relation(fields: [paymentId], references: [id])
+  paymentId String?            @unique
+  createdAt DateTime           @default(now())
+
+  @@index([userId, status])
+}
+
+model Payment {
+  id            String         @id @default(uuid())
+  user          User           @relation(fields: [userId], references: [id])
+  userId        String
+  gateway       PaymentGateway
+  status        PaymentStatus  @default(PENDING)
+  amountUsd     Float          @default(1.0)
+  amountLocal   Float
+  currency      String
+  countryCode   String
+  gatewayRef    String?        @unique
+  subscription  Subscription?
+  createdAt     DateTime       @default(now())
+
+  @@index([userId])
+}
+
+model Author {
+  id        String   @id @default(uuid())
+  name      String
+  bio       String?
+  photoUrl  String?
+  books     Book[]
+  createdAt DateTime @default(now())
+}
+
+model Category {
+  id    String @id @default(uuid())
+  name  String @unique
+  slug  String @unique
+  books Book[]
+}
+
+model Book {
+  id            String     @id @default(uuid())
+  title         String
+  description   String
+  coverUrl      String?
+  fileUrlPdf    String?
+  fileUrlEpub   String?
+  language      String     @default("English")
+  readingLength String?
+  tags          String[]
+  status        BookStatus @default(DRAFT)
+  publishAt     DateTime?
+  featured      Boolean    @default(false)
+  downloadable  Boolean    @default(false)
+  rating        Float      @default(0)
+  readerCount   Int        @default(0)
+
+  author     Author   @relation(fields: [authorId], references: [id])
+  authorId   String
+  category   Category @relation(fields: [categoryId], references: [id])
+  categoryId String
+
+  bookmarks       Bookmark[]
+  favorites       Favorite[]
+  readingProgress ReadingProgress[]
+  notes           Note[]
+  highlights      Highlight[]
+  history         ReadingHistory[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, featured])
+  @@index([categoryId])
+}
+
+model Bookmark {
+  id       String   @id @default(uuid())
+  user     User     @relation(fields: [userId], references: [id])
+  userId   String
+  book     Book     @relation(fields: [bookId], references: [id])
+  bookId   String
+  location String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, bookId, location])
+}
+
+model Favorite {
+  id     String @id @default(uuid())
+  user   User   @relation(fields: [userId], references: [id])
+  userId String
+  book   Book   @relation(fields: [bookId], references: [id])
+  bookId String
+
+  @@unique([userId, bookId])
+}
+
+model ReadingProgress {
+  id         String   @id @default(uuid())
+  user       User     @relation(fields: [userId], references: [id])
+  userId     String
+  book       Book     @relation(fields: [bookId], references: [id])
+  bookId     String
+  percentage Float    @default(0)
+  lastPage   Int      @default(0)
+  updatedAt  DateTime @updatedAt
+
+  @@unique([userId, bookId])
+}
+
+model Note {
+  id        String   @id @default(uuid())
+  user      User     @relation(fields: [userId], references: [id])
+  userId    String
+  book      Book     @relation(fields: [bookId], references: [id])
+  bookId    String
+  content   String
+  location  String
+  createdAt DateTime @default(now())
+}
+
+model Highlight {
+  id        String   @id @default(uuid())
+  user      User     @relation(fields: [userId], references: [id])
+  userId    String
+  book      Book     @relation(fields: [bookId], references: [id])
+  bookId    String
+  text      String
+  color     String   @default("gold")
+  location  String
+  createdAt DateTime @default(now())
+}
+
+model ReadingHistory {
+  id       String   @id @default(uuid())
+  user     User     @relation(fields: [userId], references: [id])
+  userId   String
+  book     Book     @relation(fields: [bookId], references: [id])
+  bookId   String
+  readAt   DateTime @default(now())
+}
